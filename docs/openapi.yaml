@@ -1,0 +1,536 @@
+openapi: 3.0.3
+info:
+  title: CrowNest API
+  version: 1.0.0
+  description: >-
+    API de CrowNest, una app para reseñar películas, armar listas y tener amigos.
+    El token se manda tal cual en el encabezado Authorization, sin la palabra Bearer.
+    Describe lo que hace la API hoy, incluidos los defectos conocidos (H2, H3 y H7).
+servers:
+  - url: http://localhost:3000
+components:
+  securitySchemes:
+    token:
+      type: apiKey
+      in: header
+      name: Authorization
+  schemas:
+    Mensaje:
+      type: object
+      properties:
+        msg:
+          type: string
+    Usuario:
+      type: object
+      properties:
+        _id: { type: string }
+        name: { type: string }
+        nick_name: { type: string }
+        email: { type: string }
+        public: { type: boolean }
+        friends: { type: array, items: { type: string } }
+        friend_request: { type: array, items: { type: string } }
+        profile_photo: { type: integer }
+        banner_photo: { type: integer }
+        joined_at: { type: string, format: date-time }
+    Resena:
+      type: object
+      properties:
+        _id: { type: string }
+        userId: { type: string }
+        movieId: { type: integer }
+        movieTitle: { type: string }
+        moviePoster: { type: string }
+        rating: { type: number, minimum: 0.5, maximum: 5 }
+        reviewText: { type: string, maxLength: 1500 }
+        isWatched: { type: boolean }
+        watchedAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    Pelicula:
+      type: object
+      properties:
+        tmdbId: { type: integer }
+        titulo: { type: string }
+        poster_path: { type: string }
+        año: { type: string }
+    Lista:
+      type: object
+      properties:
+        id: { type: integer }
+        userId: { type: string }
+        nombre: { type: string }
+        descripcion: { type: string }
+        visibilidad: { type: string, enum: [publica, privada] }
+        isDefault: { type: boolean }
+        peliculas: { type: array, items: { $ref: '#/components/schemas/Pelicula' } }
+  parameters:
+    id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+    idLista:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+  responses:
+    NoAutorizado:
+      description: Falta el token o no es válido.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Mensaje' }
+    NoEncontrado:
+      description: No existe o no es del usuario.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Mensaje' }
+    DatosInvalidos:
+      description: Datos inválidos.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Mensaje' }
+paths:
+  /users:
+    post:
+      tags: [Usuarios]
+      summary: Registrar un usuario
+      description: Crea el usuario y su lista Favoritos. Devuelve el usuario completo, con el hash de la contraseña (H3).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, confirm_password]
+              properties:
+                name: { type: string }
+                email: { type: string }
+                password: { type: string }
+                confirm_password: { type: string }
+      responses:
+        '200':
+          description: Usuario registrado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  msg: { type: string }
+                  token: { type: string }
+                  user: { $ref: '#/components/schemas/Usuario' }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401':
+          description: Las contraseñas no coinciden.
+  /login:
+    post:
+      tags: [Usuarios]
+      summary: Iniciar sesión
+      description: Devuelve un token que dura 3 horas. El mensaje de error distingue entre correo y contraseña (H4).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: Sesión iniciada.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  user: { $ref: '#/components/schemas/Usuario' }
+        '401':
+          description: Correo o contraseña incorrectos.
+  /users/search:
+    get:
+      tags: [Usuarios]
+      summary: Buscar usuarios por nombre
+      parameters:
+        - name: q
+          in: query
+          description: Texto a buscar, de 2 letras o más.
+          schema: { type: string }
+      responses:
+        '200':
+          description: Hasta 10 usuarios.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Usuario' }
+  /users/other/{id}:
+    get:
+      tags: [Usuarios]
+      summary: Ver el perfil público de otro usuario
+      security: [{}, { token: [] }]
+      parameters:
+        - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Perfil, películas favoritas y últimas 3 reseñas.
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /users/add-friend/{id}:
+    post:
+      tags: [Amistades]
+      summary: Agregar un amigo o enviarle una solicitud
+      description: Si el perfil es público quedan como amigos; si es privado queda una solicitud pendiente.
+      security: [{ token: [] }]
+      parameters:
+        - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Amistad creada (friends) o solicitud enviada (pending).
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /users/friend-request/{requestId}:
+    post:
+      tags: [Amistades]
+      summary: Aceptar o rechazar una solicitud de amistad
+      security: [{ token: [] }]
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [accept, reject] }
+      responses:
+        '200':
+          description: Solicitud atendida.
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+  /users/{type}/{id}:
+    get:
+      tags: [Amistades]
+      summary: Listar usuarios según su relación con el usuario del id
+      description: type 1 son los que no son amigos ni solicitud, 2 los amigos y 3 las solicitudes recibidas.
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema: { type: integer, enum: [1, 2, 3] }
+        - $ref: '#/components/parameters/id'
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          description: Página de usuarios, con su total.
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /users/{id}:
+    get:
+      tags: [Usuarios]
+      summary: Ver un usuario
+      description: Defecto conocido H7, hoy siempre responde 500.
+      security: [{ token: [] }]
+      parameters:
+        - $ref: '#/components/parameters/id'
+      responses:
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '500':
+          description: Error del servidor.
+    put:
+      tags: [Usuarios]
+      summary: Editar el propio perfil
+      description: Cambia el perfil del usuario del token, sin importar el id de la URL.
+      security: [{ token: [] }]
+      parameters:
+        - $ref: '#/components/parameters/id'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nick_name: { type: string }
+                public: { type: boolean }
+                profile_photo: { type: integer }
+                banner_photo: { type: integer }
+                password: { type: string }
+      responses:
+        '200':
+          description: Perfil actualizado, sin la contraseña.
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+    delete:
+      tags: [Usuarios]
+      summary: Eliminar una cuenta
+      description: Borra la cuenta del id de la URL y no la del token (H2). También borra sus listas y reseñas.
+      security: [{ token: [] }]
+      parameters:
+        - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Cuenta eliminada.
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /reviews/crear:
+    post:
+      tags: [Reseñas]
+      summary: Crear una reseña
+      security: [{ token: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [movieId, movieTitle, rating, watchedAt]
+              properties:
+                movieId: { type: integer }
+                movieTitle: { type: string }
+                moviePoster: { type: string }
+                rating: { type: number, minimum: 0.5, maximum: 5 }
+                reviewText: { type: string, maxLength: 1500 }
+                isWatched: { type: boolean }
+                watchedAt: { type: string, format: date }
+      responses:
+        '201':
+          description: Reseña guardada.
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+  /reviews/mis-resenas:
+    get:
+      tags: [Reseñas]
+      summary: Ver mis reseñas, de la más reciente a la más antigua
+      security: [{ token: [] }]
+      responses:
+        '200':
+          description: Lista de reseñas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Resena' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+  /reviews/otras-resenas/{id}:
+    get:
+      tags: [Reseñas]
+      summary: Ver las reseñas de otro usuario
+      security: [{ token: [] }]
+      parameters:
+        - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Lista de reseñas.
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+  /reviews/editar/{id}:
+    put:
+      tags: [Reseñas]
+      summary: Editar una reseña propia
+      security: [{ token: [] }]
+      parameters:
+        - $ref: '#/components/parameters/id'
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Resena' }
+      responses:
+        '200':
+          description: Reseña actualizada.
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /reviews/borrar/{id}:
+    delete:
+      tags: [Reseñas]
+      summary: Borrar una reseña propia
+      security: [{ token: [] }]
+      parameters:
+        - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Reseña eliminada.
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /reviews/pelicula/{movieId}:
+    get:
+      tags: [Reseñas]
+      summary: Ver las reseñas de una película
+      parameters:
+        - name: movieId
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 5 }
+        - name: rating
+          in: query
+          description: Calificación exacta a filtrar.
+          schema: { type: number }
+        - name: autor
+          in: query
+          description: Id del autor. Si no es válido responde 500 (H17).
+          schema: { type: string }
+        - name: amigosDe
+          in: query
+          description: Id de un usuario, para ver solo las reseñas de sus amigos.
+          schema: { type: string }
+      responses:
+        '200':
+          description: Reseñas, con total y páginas.
+  /lists:
+    get:
+      tags: [Listas]
+      summary: Ver mis listas
+      security: [{ token: [] }]
+      responses:
+        '200':
+          description: Lista de listas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Lista' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+    post:
+      tags: [Listas]
+      summary: Crear una lista
+      security: [{ token: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombre, visibilidad]
+              properties:
+                nombre: { type: string }
+                descripcion: { type: string }
+                visibilidad: { type: string, enum: [publica, privada] }
+      responses:
+        '201':
+          description: Lista creada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lista' }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+  /lists/user/{userId}:
+    get:
+      tags: [Listas]
+      summary: Ver las listas de un usuario
+      description: Sin Favoritos. Las privadas solo se ven si quien pregunta es el dueño. Con un id inválido responde 500 (H19).
+      security: [{}, { token: [] }]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Lista de listas.
+  /lists/{id}:
+    get:
+      tags: [Listas]
+      summary: Ver una lista propia
+      security: [{ token: [] }]
+      parameters:
+        - $ref: '#/components/parameters/idLista'
+      responses:
+        '200':
+          description: La lista.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lista' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    put:
+      tags: [Listas]
+      summary: Editar nombre, descripción o visibilidad
+      security: [{ token: [] }]
+      parameters:
+        - $ref: '#/components/parameters/idLista'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nombre: { type: string }
+                descripcion: { type: string }
+                visibilidad: { type: string, enum: [publica, privada] }
+      responses:
+        '200':
+          description: Lista actualizada.
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    delete:
+      tags: [Listas]
+      summary: Borrar una lista
+      description: No deja borrar la lista de Favoritos.
+      security: [{ token: [] }]
+      parameters:
+        - $ref: '#/components/parameters/idLista'
+      responses:
+        '200':
+          description: Lista eliminada.
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /lists/{id}/movies:
+    post:
+      tags: [Listas]
+      summary: Agregar una película a una lista
+      security: [{ token: [] }]
+      parameters:
+        - $ref: '#/components/parameters/idLista'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tmdbId, titulo, poster_path]
+              properties:
+                tmdbId: { type: integer }
+                titulo: { type: string }
+                poster_path: { type: string }
+                año: { type: string }
+      responses:
+        '200':
+          description: Lista con la película agregada.
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /lists/{id}/movies/{tmdbId}:
+    delete:
+      tags: [Listas]
+      summary: Quitar una película de una lista
+      security: [{ token: [] }]
+      parameters:
+        - $ref: '#/components/parameters/idLista'
+        - name: tmdbId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Lista sin la película.
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
