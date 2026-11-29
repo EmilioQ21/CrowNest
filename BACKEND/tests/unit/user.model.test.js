@@ -1,6 +1,3 @@
-// mongoose-unique-validator es ESM y el modelo no lo usa; se sustituye para poder cargar el modelo en Jest.
-jest.mock('mongoose-unique-validator', () => jest.fn());
-
 const User = require('../../models/user');
 
 const datosValidos = {
@@ -25,7 +22,7 @@ describe('Modelo User', () => {
     expect(error.errors.name).toBeDefined();
   });
 
-  test.failing('rechaza una contraseña de menos de 8 caracteres', () => {
+  test('rechaza una contraseña de menos de 8 caracteres', () => {
     const error = new User({ ...datosValidos, password: 'abc' }).validateSync();
     expect(error).toBeDefined();
   });

@@ -1,6 +1,3 @@
-// mongoose-unique-validator es ESM y el modelo no lo usa; se sustituye para cargar la app en Jest.
-jest.mock('mongoose-unique-validator', () => jest.fn());
-
 const request = require('supertest');
 const app = require('../../app');
 const db = require('./db');
@@ -167,9 +164,8 @@ describe('GET /reviews/pelicula/:movieId', () => {
     expect(res.body.totalPages).toBe(2);
   });
 
-  test('un autor con formato inválido hoy responde 500', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {});
+  test('un autor con formato inválido responde 400', async () => {
     const res = await request(app).get('/reviews/pelicula/550?autor=abc');
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(400);
   });
 });

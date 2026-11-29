@@ -91,7 +91,7 @@ describe('registerUser, casos de borde y errores', () => {
     expect(List.create.mock.calls[0][0].id).toBe(1);
   });
 
-  test('responde con el usuario completo, incluida la contraseña cifrada (H3)', async () => {
+  test('no devuelve la contraseña cifrada en la respuesta', async () => {
     bcrypt.hashSync.mockReturnValue('hash');
     usuarioNuevo();
     List.findOne.mockReturnValue(conSort(null));
@@ -99,7 +99,7 @@ describe('registerUser, casos de borde y errores', () => {
 
     await controller.registerUser({ body: datosRegistro }, res);
 
-    expect(res.json.mock.calls[0][0].user.password).toBe('hash');
+    expect(res.json.mock.calls[0][0].user.password).toBeUndefined();
   });
 
   test('responde 400 si no se puede guardar el usuario', async () => {
@@ -115,6 +115,18 @@ describe('registerUser, casos de borde y errores', () => {
   });
 });
 
+describe('registerUser, contraseña', () => {
+  test('responde 400 si la contraseña tiene menos de 8 caracteres', async () => {
+    const res = mockRes();
+    const body = { ...datosRegistro, password: 'abc', confirm_password: 'abc' };
+
+    await controller.registerUser({ body }, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(User).not.toHaveBeenCalled();
+  });
+});
+
 describe('login', () => {
   const req = { body: { email: 'ana@correo.com', password: '12345678' } };
   const usuario = { _id: 'u1', email: 'ana@correo.com', password: 'hash' };
@@ -126,7 +138,7 @@ describe('login', () => {
     await controller.login(req, res);
 
     expect(res.status).toHaveBeenCalledWith(401);
-    expect(res.json.mock.calls[0][0].msg).toBe('Usuario no encontrado');
+    expect(res.json.mock.calls[0][0].msg).toBe('Credenciales incorrectas');
   });
 
   test('responde 401 si la contraseña es incorrecta', async () => {
@@ -137,7 +149,7 @@ describe('login', () => {
     await controller.login(req, res);
 
     expect(res.status).toHaveBeenCalledWith(401);
-    expect(res.json.mock.calls[0][0].msg).toBe('Contraseña incorrecta');
+    expect(res.json.mock.calls[0][0].msg).toBe('Credenciales incorrectas');
   });
 
   test('entrega un token si los datos son correctos', async () => {
@@ -148,7 +160,10 @@ describe('login', () => {
 
     await controller.login(req, res);
 
-    expect(res.json).toHaveBeenCalledWith({ token: 'tok', user: usuario });
+    expect(res.json).toHaveBeenCalledWith({
+      token: 'tok',
+      user: { _id: 'u1', email: 'ana@correo.com' },
+    });
   });
 });
 
@@ -235,7 +250,7 @@ describe('authMiddelwere', () => {
 
 describe('getUser', () => {
   test('responde 404 si el usuario no existe', async () => {
-    User.findOne.mockResolvedValue(null);
+    User.findById.mockResolvedValue(null);
     const res = mockRes();
 
     await controller.getUser({ params: { id: '1' } }, res);
@@ -244,7 +259,7 @@ describe('getUser', () => {
   });
 
   test('devuelve el usuario encontrado', async () => {
-    User.findOne.mockResolvedValue({ _id: 1, name: 'Ana' });
+    User.findById.mockResolvedValue({ _id: 1, name: 'Ana', password: 'hash' });
     const res = mockRes();
 
     await controller.getUser({ params: { id: '1' } }, res);
@@ -253,7 +268,7 @@ describe('getUser', () => {
   });
 
   test('responde 500 si falla la base de datos', async () => {
-    User.findOne.mockRejectedValue(falla());
+    User.findById.mockRejectedValue(falla());
     const res = mockRes();
 
     await controller.getUser({ params: { id: '1' } }, res);
@@ -474,7 +489,7 @@ describe('updateUserInfo, perfil y errores', () => {
 });
 
 describe('deleteUserInfo', () => {
-  const req = { user: { id: 'u1' }, params: { id: 'u2' } };
+  const req = { user: { id: 'u1' }, params: { id: 'u1' } };
 
   test('responde 404 si el usuario no existe', async () => {
     User.findByIdAndDelete.mockResolvedValue(null);
@@ -485,14 +500,23 @@ describe('deleteUserInfo', () => {
     expect(res.status).toHaveBeenCalledWith(404);
   });
 
-  test('borra la cuenta del id de la URL, sin compararlo con el token (H2)', async () => {
-    User.findByIdAndDelete.mockResolvedValue({ _id: 'u2' });
+  test('borra la cuenta del usuario del token', async () => {
+    User.findByIdAndDelete.mockResolvedValue({ _id: 'u1' });
     const res = mockRes();
 
     await controller.deleteUserInfo(req, res);
 
-    expect(User.findByIdAndDelete).toHaveBeenCalledWith('u2');
+    expect(User.findByIdAndDelete).toHaveBeenCalledWith('u1');
     expect(res.json).toHaveBeenCalledWith({ msg: 'Cuenta de usuario eliminada correctamente' });
+  });
+
+  test('responde 403 y no borra nada si el id de la URL es de otra persona', async () => {
+    const res = mockRes();
+
+    await controller.deleteUserInfo({ user: { id: 'u1' }, params: { id: 'u2' } }, res);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(User.findByIdAndDelete).not.toHaveBeenCalled();
   });
 
   test('responde 500 si falla la base de datos', async () => {

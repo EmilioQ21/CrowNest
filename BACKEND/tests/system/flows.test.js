@@ -1,8 +1,5 @@
 // Recorridos de sistema: un flujo por requisito, como una cadena de peticiones a la API.
 // RF-03 (TMDB) no se prueba aquí porque el frontend consulta TMDB directamente.
-// mongoose-unique-validator es ESM y el modelo no lo usa; se sustituye para cargar la app en Jest.
-jest.mock('mongoose-unique-validator', () => jest.fn());
-
 const request = require('supertest');
 const app = require('../../app');
 const List = require('../../models/list');

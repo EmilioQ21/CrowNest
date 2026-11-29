@@ -150,12 +150,12 @@ describe('getListsByUser', () => {
     expect(List.find.mock.calls[0][0].visibilidad).toBe('publica');
   });
 
-  test('responde 500 si el id del usuario no es válido', async () => {
+  test('responde 400 si el id del usuario no es válido', async () => {
     const res = mockRes();
 
     await controller.getListsByUser(mockReq({ userId: 'abc' }), res);
 
-    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.status).toHaveBeenCalledWith(400);
   });
 });
 

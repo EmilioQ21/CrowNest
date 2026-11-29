@@ -223,7 +223,7 @@ describe('getMovieReviews con amigos y errores', () => {
     Review.countDocuments.mockResolvedValue(0);
 
     await controller.getMovieReviews(
-      { params: { movieId: '10' }, query: { amigosDe: 'u1' } },
+      { params: { movieId: '10' }, query: { amigosDe: '64b7f0c2a1b2c3d4e5f60718' } },
       mockRes(),
     );
 
@@ -236,7 +236,7 @@ describe('getMovieReviews con amigos y errores', () => {
     Review.countDocuments.mockResolvedValue(0);
 
     await controller.getMovieReviews(
-      { params: { movieId: '10' }, query: { amigosDe: 'u1' } },
+      { params: { movieId: '10' }, query: { amigosDe: '64b7f0c2a1b2c3d4e5f60718' } },
       mockRes(),
     );
 
@@ -253,6 +253,15 @@ describe('getMovieReviews por autor y errores', () => {
     await controller.getMovieReviews({ params: { movieId: '10' }, query }, mockRes());
 
     expect(Review.find.mock.calls[0][0].userId).toBeDefined();
+  });
+
+  test('responde 400 si el autor o el usuario no tienen un id válido', async () => {
+    const res = mockRes();
+
+    await controller.getMovieReviews({ params: { movieId: '10' }, query: { autor: 'abc' } }, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(Review.find).not.toHaveBeenCalled();
   });
 
   test('responde 500 si algo falla', async () => {

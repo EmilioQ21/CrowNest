@@ -5,7 +5,7 @@ info:
   description: >-
     API de CrowNest, una app para reseñar películas, armar listas y tener amigos.
     El token se manda tal cual en el encabezado Authorization, sin la palabra Bearer.
-    Describe lo que hace la API hoy, incluidos los defectos conocidos (H2, H3 y H7).
+    Describe lo que hace la API hoy.
 servers:
   - url: http://localhost:3000
 components:
@@ -95,7 +95,7 @@ paths:
     post:
       tags: [Usuarios]
       summary: Registrar un usuario
-      description: Crea el usuario y su lista Favoritos. Devuelve el usuario completo, con el hash de la contraseña (H3).
+      description: Crea el usuario y su lista Favoritos. La contraseña debe tener 8 caracteres o más. Devuelve el usuario sin la contraseña.
       requestBody:
         required: true
         content:
@@ -126,7 +126,7 @@ paths:
     post:
       tags: [Usuarios]
       summary: Iniciar sesión
-      description: Devuelve un token que dura 3 horas. El mensaje de error distingue entre correo y contraseña (H4).
+      description: Devuelve un token que dura 3 horas. Si el correo o la contraseña fallan, el mensaje de error es el mismo.
       requestBody:
         required: true
         content:
@@ -242,14 +242,18 @@ paths:
     get:
       tags: [Usuarios]
       summary: Ver un usuario
-      description: Defecto conocido H7, hoy siempre responde 500.
+      description: Devuelve el usuario sin la contraseña.
       security: [{ token: [] }]
       parameters:
         - $ref: '#/components/parameters/id'
       responses:
+        '200':
+          description: El usuario.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usuario' }
         '401': { $ref: '#/components/responses/NoAutorizado' }
-        '500':
-          description: Error del servidor.
+        '404': { $ref: '#/components/responses/NoEncontrado' }
     put:
       tags: [Usuarios]
       summary: Editar el propio perfil
@@ -276,7 +280,7 @@ paths:
     delete:
       tags: [Usuarios]
       summary: Eliminar una cuenta
-      description: Borra la cuenta del id de la URL y no la del token (H2). También borra sus listas y reseñas.
+      description: Solo deja borrar la propia cuenta; con el id de otra persona responde 403. También borra sus listas y reseñas.
       security: [{ token: [] }]
       parameters:
         - $ref: '#/components/parameters/id'
@@ -284,6 +288,8 @@ paths:
         '200':
           description: Cuenta eliminada.
         '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403':
+          description: El id de la URL no es el del usuario del token.
         '404': { $ref: '#/components/responses/NoEncontrado' }
   /reviews/crear:
     post:
@@ -385,7 +391,7 @@ paths:
           schema: { type: number }
         - name: autor
           in: query
-          description: Id del autor. Si no es válido responde 500 (H17).
+          description: Id del autor. Si no es válido responde 400.
           schema: { type: string }
         - name: amigosDe
           in: query
@@ -435,7 +441,7 @@ paths:
     get:
       tags: [Listas]
       summary: Ver las listas de un usuario
-      description: Sin Favoritos. Las privadas solo se ven si quien pregunta es el dueño. Con un id inválido responde 500 (H19).
+      description: Sin Favoritos. Las privadas solo se ven si quien pregunta es el dueño. Con un id inválido responde 400.
       security: [{}, { token: [] }]
       parameters:
         - name: userId
