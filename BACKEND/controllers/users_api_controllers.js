@@ -9,12 +9,27 @@ const secretKey = 'poo_el_guerrero_dragon';
 const List = require('../models/list.js');
 const Review = require('../models/review.js');
 
+const sinPassword = (usuario) => {
+  const datos = typeof usuario.toObject === 'function' ? usuario.toObject() : { ...usuario };
+  delete datos.password;
+  return datos;
+};
+
+const contrasenaCorta = (password) => !password || password.length < 8;
+
 exports.registerUser = async (req, res) => {
   try {
     if (req.body.password !== req.body.confirm_password) {
       return res.status(401).json({
         msg: 'Passwords Missmatch',
         status: 401,
+      });
+    }
+
+    if (contrasenaCorta(req.body.password)) {
+      return res.status(400).json({
+        msg: 'La contraseña debe tener 8 caracteres o más',
+        status: 400,
       });
     }
 
@@ -48,7 +63,7 @@ exports.registerUser = async (req, res) => {
     return res.json({
       msg: 'Usuario registrado correctamente',
       token: token,
-      user: savedUser,
+      user: sinPassword(savedUser),
     });
   } catch (err) {
     res.status(400).json({
@@ -65,7 +80,7 @@ exports.login = async (req, res) => {
 
     if (!user) {
       return res.status(401).json({
-        msg: 'Usuario no encontrado',
+        msg: 'Credenciales incorrectas',
         status: 401,
       });
     }
@@ -73,7 +88,7 @@ exports.login = async (req, res) => {
 
     if (!isMatch) {
       return res.status(401).json({
-        msg: 'Contraseña incorrecta',
+        msg: 'Credenciales incorrectas',
         status: 401,
       });
     } else {
@@ -81,7 +96,7 @@ exports.login = async (req, res) => {
       const token = jwt.sign(payload, secretKey, { expiresIn: '3h' });
       return res.json({
         token,
-        user: user,
+        user: sinPassword(user),
       });
     }
   } catch (err) {
@@ -124,15 +139,13 @@ exports.authMiddelwere = async (req, res, next) => {
 
 exports.getUser = async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
-
-    const user = await User.findOne({ _id: id });
+    const user = await User.findById(req.params.id);
 
     if (!user) {
       return res.status(404).json({ error: 'Usuario no encontrada' });
     }
 
-    res.json(user);
+    res.json(sinPassword(user));
   } catch (err) {
     res.status(500).json({ error: 'Error al obtener el usuario' });
   }
@@ -223,8 +236,12 @@ exports.searchUsers = async (req, res) => {
     const q = req.query.q?.trim();
     if (!q || q.length < 2) return res.json([]);
 
+    const texto = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const users = await User.find({
-      $or: [{ name: { $regex: q, $options: 'i' } }, { nick_name: { $regex: q, $options: 'i' } }],
+      $or: [
+        { name: { $regex: texto, $options: 'i' } },
+        { nick_name: { $regex: texto, $options: 'i' } },
+      ],
     }).limit(10);
 
     const result = users.map((u) => ({
@@ -261,7 +278,7 @@ exports.updateUserInfo = async (req, res) => {
     }
 
     const updatedUser = await User.findByIdAndUpdate(userId, req.body, {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
     }).select('-password');
 
@@ -277,7 +294,13 @@ exports.updateUserInfo = async (req, res) => {
 exports.deleteUserInfo = async (req, res) => {
   console.log('Intentando eliminar usuario con ID:', req.params.id);
   try {
-    const userId = req.params.id;
+    const userId = req.user.id || req.user._id;
+
+    if (String(userId) !== String(req.params.id)) {
+      return res
+        .status(403)
+        .json({ msg: 'No puedes eliminar la cuenta de otra persona', status: 403 });
+    }
 
     const deletedUser = await User.findByIdAndDelete(userId);
 
@@ -405,7 +428,7 @@ exports.handleFriendRequest = async (req, res) => {
       {
         $pull: { friend_request: requestId },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (action === 'accept') {

@@ -1,6 +1,3 @@
-// mongoose-unique-validator es ESM y el modelo no lo usa; se sustituye para cargar la app en Jest.
-jest.mock('mongoose-unique-validator', () => jest.fn());
-
 const request = require('supertest');
 const mongoose = require('mongoose');
 const app = require('../../app');

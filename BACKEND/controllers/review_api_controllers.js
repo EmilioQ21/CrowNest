@@ -2,6 +2,10 @@ const Review = require('../models/review.js');
 const User = require('../models/user.js');
 const mongoose = require('mongoose');
 
+const idsInvalidos = (autor, amigosDe) =>
+  (autor && !mongoose.Types.ObjectId.isValid(autor)) ||
+  (amigosDe && !mongoose.Types.ObjectId.isValid(amigosDe));
+
 exports.createReview = async (req, res) => {
   try {
     const userId = req.user._id || req.user.id;
@@ -64,7 +68,7 @@ exports.updateReview = async (req, res) => {
     }
 
     const updatedReview = await Review.findByIdAndUpdate(reviewId, req.body, {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
     }); // Hace las validaciones
 
@@ -98,6 +102,10 @@ exports.getMovieReviews = async (req, res) => {
   try {
     const movieId = req.params.movieId;
     const { page = 1, limit = 5, rating, autor, amigosDe } = req.query;
+
+    if (idsInvalidos(autor, amigosDe)) {
+      return res.status(400).json({ msg: 'ID inválido', status: 400 });
+    }
 
     let filtro = { movieId: movieId };
 

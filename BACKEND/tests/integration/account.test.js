@@ -1,8 +1,4 @@
-// mongoose-unique-validator es ESM y el modelo no lo usa; se sustituye para cargar la app en Jest.
-jest.mock('mongoose-unique-validator', () => jest.fn());
-
 const request = require('supertest');
-const mongoose = require('mongoose');
 const app = require('../../app');
 const List = require('../../models/list');
 const Review = require('../../models/review');
@@ -22,10 +18,12 @@ const actualizar = (u, cuerpo) => con(request(app).put(`/users/${u.id}`), u).sen
 const borrar = (u, id) => con(request(app).delete(`/users/${id}`), u);
 
 describe('GET /users/:id', () => {
-  test('H7: hoy responde 500 porque usa parseInt sobre un id de Mongo', async () => {
+  test('devuelve el usuario sin la contraseña (200)', async () => {
     const a = await crearUsuario(app);
     const res = await ver(a, a.id);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBeDefined();
+    expect(res.body).not.toHaveProperty('password');
   });
 
   test('sin token responde 401', async () => {
@@ -75,17 +73,18 @@ describe('DELETE /users/:id', () => {
     expect((await entrar(a.email, a.password)).status).toBe(401);
   });
 
-  test('H2: hoy cualquier usuario con sesión borra la cuenta de otro', async () => {
+  test('no puede borrar la cuenta de otra persona (403)', async () => {
     const a = await crearUsuario(app);
     const b = await crearUsuario(app);
     const res = await borrar(b, a.id);
-    expect(res.status).toBe(200);
-    expect((await entrar(a.email, a.password)).status).toBe(401);
+    expect(res.status).toBe(403);
+    expect((await entrar(a.email, a.password)).status).toBe(200);
   });
 
-  test('un usuario que no existe responde 404', async () => {
+  test('una cuenta que ya no existe responde 404', async () => {
     const a = await crearUsuario(app);
-    const res = await borrar(a, new mongoose.Types.ObjectId().toString());
+    await borrar(a, a.id);
+    const res = await borrar(a, a.id);
     expect(res.status).toBe(404);
   });
 

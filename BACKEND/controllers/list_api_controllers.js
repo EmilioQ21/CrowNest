@@ -64,6 +64,10 @@ async function getListsByUser(req, res) {
     const { userId } = req.params;
     const requesterId = req.user?.id;
 
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ error: 'userId inválido' });
+    }
+
     const filter = {
       userId: new mongoose.Types.ObjectId(userId),
       isDefault: false,
@@ -106,7 +110,7 @@ async function addMovie(req, res) {
         },
         actualizadaEn: new Date(),
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (!lista) {
@@ -131,7 +135,7 @@ async function removeMovie(req, res) {
         $pull: { peliculas: { tmdbId } },
         actualizadaEn: new Date(),
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (!lista) {
@@ -188,7 +192,7 @@ async function updateList(req, res) {
         ...(visibilidad && { visibilidad }),
         actualizadaEn: new Date(),
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (!lista) {

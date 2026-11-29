@@ -1,6 +1,3 @@
-// mongoose-unique-validator es ESM y el modelo no lo usa; se sustituye para cargar la app en Jest.
-jest.mock('mongoose-unique-validator', () => jest.fn());
-
 const request = require('supertest');
 const mongoose = require('mongoose');
 const app = require('../../app');
@@ -65,15 +62,16 @@ describe('POST /users', () => {
   });
 });
 
-describe('POST /users, hallazgos conocidos', () => {
-  test('H3: la respuesta incluye el hash de la contraseña', async () => {
+describe('POST /users, contraseña', () => {
+  test('la respuesta no incluye la contraseña', async () => {
     const res = await registrar();
-    expect(res.body.user.password).toMatch(/^\$2[aby]\$/);
+    expect(res.status).toBe(200);
+    expect(res.body.user).not.toHaveProperty('password');
   });
 
-  test('H14: hoy acepta una contraseña de 3 caracteres', async () => {
+  test('rechaza una contraseña de 3 caracteres (400)', async () => {
     const res = await registrar({ password: 'abc', confirm_password: 'abc' });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
   });
 });
 
@@ -87,24 +85,25 @@ describe('POST /login', () => {
     expect(res.status).toBe(200);
     expect(res.body.token).toBeDefined();
     expect(res.body.user.name).toBe('ana');
+    expect(res.body.user).not.toHaveProperty('password');
   });
 
   test('una contraseña incorrecta responde 401', async () => {
     const res = await entrar({ email: datos.email, password: 'incorrecta' });
     expect(res.status).toBe(401);
-    expect(res.body.msg).toBe('Contraseña incorrecta');
+    expect(res.body.msg).toBe('Credenciales incorrectas');
   });
 
   test('un correo que no existe responde 401', async () => {
     const res = await entrar({ email: 'no@correo.com', password: 'incorrecta' });
     expect(res.status).toBe(401);
-    expect(res.body.msg).toBe('Usuario no encontrado');
+    expect(res.body.msg).toBe('Credenciales incorrectas');
   });
 
-  test('H4: los dos errores dan mensajes distintos', async () => {
+  test('los dos errores dan el mismo mensaje', async () => {
     const malaClave = await entrar({ email: datos.email, password: 'incorrecta' });
     const malCorreo = await entrar({ email: 'no@correo.com', password: 'incorrecta' });
-    expect(malaClave.body.msg).not.toBe(malCorreo.body.msg);
+    expect(malaClave.body.msg).toBe(malCorreo.body.msg);
   });
 });
 
@@ -119,6 +118,12 @@ describe('GET /users/search', () => {
     const res = await buscar('car');
     expect(res.status).toBe(200);
     expect(nombres(res)).toEqual(['Carlos', 'carla']);
+  });
+
+  test('los caracteres especiales no se toman como patrón', async () => {
+    const res = await buscar('.*');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
   });
 
   test('con menos de 2 letras responde lista vacía', async () => {
